@@ -30,12 +30,14 @@ public class Shooter {
     double targetX = 0;
     double targetY = 144;
     double minFlywheelRPM = 1000/1.4;
+    double idleFlywheelRPM = 2000;
     final double trajectoryAngleModifierGearRatio = 127/15.0;
     final double trajectoryAnglerMaxTravel = 300.0;
     final double trajectoryAnglePosPerDegree = trajectoryAngleModifierGearRatio/trajectoryAnglerMaxTravel;
     static final double g = 9.81;
     static final double flywheelRadius = 0.048;
-    static final double launcherEfficiency = 0.43;
+    public static double launcherEfficiency = 0.435;
+    public static double launcherEfficiencyDistanceK = -0.00005;
     public static final double turretOffsetX = 0.0;
     public static final double turretOffsetY = 52/1000.0;
     final double[][] launchZoneBig = {{-4,290},{148,290},{72,212}};
@@ -69,13 +71,14 @@ public class Shooter {
     double trajectoryAngle = 70;
     double ballisticDistance = 0;
     double targetLaunchSpeed = 0;
+    double effectiveLauncherEfficiency = launcherEfficiency;
     private static final double RPM_TOL = 40;
 //    private static final long RPM_STABLE_MS = 80;
     public static double turretKp = 0.01;
     public static double turretKi = 0.000075;
     public static double turretKd = 0.00015;
     public static double turretKf = 0.008;
-    public static double turretTolerance = 0.75;
+    public static double turretTolerance = 3;
     public static double turretIntegralMax = 5;
     public static double turretIntegralMin = -5;
     public static boolean turretResetIntegralOnSignChange = true;
@@ -95,6 +98,8 @@ public class Shooter {
     boolean turretPidFirstRun = true;
     boolean turretTargetLimited = false;
     long turretLastUpdateNanos = 0;
+    private boolean turretTargetAngleOverrideEnabled = false;
+    private double turretTargetAngleOverride = 0.0;
     public Shooter(HardwareMap hwMap, String flywheelName, String turretName, String servoName){
         flywheel = hwMap.get(DcMotorEx.class,flywheelName);
         turret = hwMap.get(DcMotorEx.class,turretName);
@@ -112,6 +117,13 @@ public class Shooter {
             turretLastUpdateNanos = 0;
         }
         angleOffset = offset;
+    }
+    public void setTurretTargetAngleOverride(double angle){
+        turretTargetAngleOverride = normalizeAngle(angle);
+        turretTargetAngleOverrideEnabled = true;
+    }
+    public void clearTurretTargetAngleOverride(){
+        turretTargetAngleOverrideEnabled = false;
     }
     public void init(Telemetry telemetry,boolean isAuto) {
         if(isAuto){
@@ -143,7 +155,7 @@ public class Shooter {
         updateRobotPosition();
         //=== COMPUTE ===
         disableIfNotInLaunchZone(shootRequested);
-        updateVelocityCompensation();
+//        updateVelocityCompensation();
         computeParameters();
         //=== OUTPUT ===
         updateTurretAim();
@@ -153,7 +165,7 @@ public class Shooter {
         updateTelemetry();
     }
     private void updateVelocityCompensation() {
-        v0 = (rpm / 60.0) * 2 * Math.PI * flywheelRadius * launcherEfficiency;
+        v0 = (rpm / 60.0) * 2 * Math.PI * flywheelRadius * effectiveLauncherEfficiency;
         velocityCompensation = computeVelocityCompensation();
         v0 += velocityCompensation[1];
     }
@@ -181,7 +193,7 @@ public class Shooter {
         trajectoryAngleModifier.setPosition(position);
     }
     public boolean isRPMInRange(){
-        return Math.abs(flywheelTargetRPM - rpm) <= RPM_TOL || rpmProducesValidTrajectory;
+        return (Math.abs(flywheelTargetRPM - rpm) <= RPM_TOL) || rpmProducesValidTrajectory;
     }
     public boolean isTurretOnTarget(){
         return turretOnTarget;
@@ -276,12 +288,14 @@ public class Shooter {
 
     private void computeParameters() {
         rpmProducesValidTrajectory = false;
+        effectiveLauncherEfficiency = getDistanceAdjustedLauncherEfficiency();
         if(!aimingEnabled) {
-            flywheelTargetRPM = minFlywheelRPM;
+            flywheelTargetRPM = idleFlywheelRPM;
             return;
         }
 
         ballisticDistance = Math.hypot(targetX - turretX, targetY - turretY) * 0.0254;
+        effectiveLauncherEfficiency = getDistanceAdjustedLauncherEfficiency();
         if (ballisticDistance < 0.05) {
             flywheelTargetRPM = minFlywheelRPM;
             return;
@@ -296,10 +310,10 @@ public class Shooter {
 
         targetLaunchSpeed = ballisticDistance / Math.cos(middleAngle) * Math.sqrt(g / denominator);
         flywheelTargetRPM = targetLaunchSpeed * 60.0
-                / (2 * Math.PI * flywheelRadius * launcherEfficiency);
+                / (2 * Math.PI * flywheelRadius * effectiveLauncherEfficiency);
 
         double currentLaunchSpeed = (rpm / 60.0)
-                * 2 * Math.PI * flywheelRadius * launcherEfficiency;
+                * 2 * Math.PI * flywheelRadius * effectiveLauncherEfficiency;
         if (currentLaunchSpeed <= 0.1) return;
 
         double v2 = currentLaunchSpeed * currentLaunchSpeed;
@@ -314,19 +328,26 @@ public class Shooter {
                     && trajectoryAngle <= maxTrajectoryAngle;
         }
     }
+    private double getDistanceAdjustedLauncherEfficiency() {
+        return Math.max(0.05, launcherEfficiency + ballisticDistance * launcherEfficiencyDistanceK);
+    }
     private void updateTurretAim() {
         if(aimingEnabled) {
-            double dx = targetX - turretX;
-            double dy = targetY - turretY;
-            double fieldAngle = Math.atan2(dy, dx);
-            targetTurretDeg = normalizeAngle(Math.toDegrees(fieldAngle - robotHeading));
+            if (turretTargetAngleOverrideEnabled) {
+                targetTurretDeg = turretTargetAngleOverride;
+            } else {
+                double dx = targetX - turretX;
+                double dy = targetY - turretY;
+                double fieldAngle = Math.atan2(dy, dx);
+                targetTurretDeg = normalizeAngle(Math.toDegrees(fieldAngle - robotHeading));
+            }
         } else {
             turretLastUpdateNanos = System.nanoTime();
             turretErrorSum = 0;
             turret.setPower(0);
             return;
         }
-        double compensatedTargetDeg = normalizeAngle(targetTurretDeg + velocityCompensation[0]);
+        double compensatedTargetDeg = normalizeAngle(targetTurretDeg);// + compensation
         double desiredTravelDeg = selectReachableTurretTravel(compensatedTargetDeg);
         targetTurretTravelDeg = Range.clip(desiredTravelDeg, getTurretMinTravelDeg(), getTurretMaxTravelDeg());
         turretTargetLimited = targetTurretTravelDeg != desiredTravelDeg;
@@ -337,12 +358,6 @@ public class Shooter {
         turretLastUpdateNanos = now;
         turretLastDt = dt;
 
-        if (Math.abs(turretError) <= turretTolerance) {
-            turretErrorSum = 0.0;
-            turretDerivative = 0.0;
-            turretIntegralState = "deadband reset";
-            turretPower = 0.0;
-        } else {
             if (dt > 1e-6) {
                 if (turretResetIntegralOnSignChange
                         && Math.signum(turretError) != Math.signum(turretLastError)
@@ -365,7 +380,6 @@ public class Shooter {
                     turretDerivative = 0.0;
                     turretPidFirstRun = false;
                 }
-            }
 
             turretPower = turretKp * turretError
                     + turretKi * turretErrorSum
@@ -464,6 +478,8 @@ public class Shooter {
         telemetry.addData("Trajectory Angle (deg)", "%.1f", trajectoryAngle);
         telemetry.addData("Ballistic Distance (m)", "%.2f", ballisticDistance);
         telemetry.addData("Target Launch Speed (m/s)", "%.2f", targetLaunchSpeed);
+        telemetry.addData("Launcher Efficiency", "%.3f / %.3f", effectiveLauncherEfficiency, launcherEfficiency);
+        telemetry.addData("Launcher Efficiency Distance k", "%.4f", launcherEfficiencyDistanceK);
         telemetry.addData("Launch Enabled", launcherEnabled);
         telemetry.addData("Valid Trajectory", rpmProducesValidTrajectory);
 
@@ -518,6 +534,9 @@ public class Shooter {
         telemetryM.addData("Shooter Flywheel kI", kI_v);
         telemetryM.addData("Shooter Flywheel kD", kD_v);
         telemetryM.addData("Shooter Flywheel kF", kF_v);
+        telemetryM.addData("Shooter Launcher Efficiency", launcherEfficiency);
+        telemetryM.addData("Shooter Launcher Efficiency Distance k", launcherEfficiencyDistanceK);
+        telemetryM.addData("Shooter Effective Launcher Efficiency", effectiveLauncherEfficiency);
     }
 
 }

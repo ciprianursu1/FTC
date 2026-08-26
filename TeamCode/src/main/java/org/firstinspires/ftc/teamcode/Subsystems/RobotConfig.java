@@ -24,7 +24,7 @@ public final class RobotConfig {
 //            {{72,9},{72,9}},
 //            {{135.5,288},{8.5,288}},
             {{72,9},{72,9}},
-            {{135.5,288},{8.5,288}},
+            {{135.5,280},{8.5,280}},
             {{72,9},{72,9}},
             {{72,9},{72,9}}
     };
@@ -37,7 +37,7 @@ public final class RobotConfig {
     public static final double MOTIF_Y = 288;
     public static final int[] DEFAULT_MOTIF = {1,2,2};
     public static final double SECONDARY_TARGET_X = 72;
-    public static final double SECONDARY_TARGET_Y = 9;
+    public static final double SECONDARY_TARGET_Y = 5;
     public static final double SPINDEXER_KP = 0.014;
     public static final double SPINDEXER_KI = 0.24; //0.1
     public static final double SPINDEXER_KD = 0.0002; //0.0006
@@ -104,9 +104,9 @@ public final class RobotConfig {
     public static final Pose BLUE_RESET_POSE = new Pose(27.0, 132.5, Math.toRadians(324.0));
     public static final Pose RED_RESET_POSE = new Pose(117.0, 132.5, Math.toRadians(216.0));
 
-    public static final double BLUE_PRIMARY_TARGET_X = 0.0;
-    public static final double RED_PRIMARY_TARGET_X = 144.0;
-    public static final double PRIMARY_TARGET_Y = 288.0;
+    public static final double BLUE_PRIMARY_TARGET_X = 12;
+    public static final double RED_PRIMARY_TARGET_X = 132;
+    public static final double PRIMARY_TARGET_Y = 282.0;
     public static final double MOTIF_FALLBACK_TIME = 2.0;
     public static final double AUTO_MAX_TIME = 29.0;
     public static final double AUTO_PATH_POWER = 1.0;

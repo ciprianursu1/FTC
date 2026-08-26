@@ -1,14 +1,10 @@
 package org.firstinspires.ftc.teamcode.TeleOp.Main;
 
-import com.pedropathing.ftc.InvertedFTCCoordinates;
-import com.pedropathing.ftc.PoseConverter;
 import com.pedropathing.ftc.localization.localizers.PinpointLocalizer;
 import com.pedropathing.geometry.Pose;
 import com.bylazar.telemetry.PanelsTelemetry;
 import com.bylazar.telemetry.TelemetryManager;
-import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
-import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -16,10 +12,9 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.IMU;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
-import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
-import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
+import org.firstinspires.ftc.teamcode.Subsystems.Limelight;
+import org.firstinspires.ftc.teamcode.Subsystems.RobotConfig;
+import org.firstinspires.ftc.teamcode.Subsystems.TurretGeometry;
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 
 @TeleOp (name = "CipShooter", group = "Alpha")
@@ -30,18 +25,16 @@ public class TeleOpCipShooter extends OpMode {
     DcMotor front_right;
     DcMotor back_left;
     DcMotor back_right;
-    Limelight3A limelight;
+    Limelight limelight;
     PinpointLocalizer pinpoint;
     Pose startPose;
     Pose pose;
     IMU imu;
     Shooter shooter;
     TelemetryManager telemetryM;
-    static final double INCH_PER_METER = 100/2.54;
+    private static final double Y_OFFSET = 144.0;
     double targetX = 0;
-    double targetY = 144;
-    private static final double LL_OFFSET_X = -65.5/1000;
-    private static final double LL_OFFSET_Y = -115/1000.0;
+    double targetY = fieldY(144);
     boolean blue = true;
     public static double kP_v = 30.0;
     public static double kI_v = 0.0;
@@ -57,10 +50,15 @@ public class TeleOpCipShooter extends OpMode {
     IntakeState prevIntakeState = IntakeState.OFF;
     Pose velocity = new Pose(0,0,0);
     boolean limelightCorrectionMode = false;
+    boolean limelightMotifTargetingEnabled = false;
+    int limelightMotifTag = 0;
+    double limelightMotifTurretTarget = 0.0;
+    double lastVisionCorrectionTime = 0;
 
 
     public void init() {
         telemetryM = PanelsTelemetry.INSTANCE.getTelemetry();
+        // Initializam shooter-ul
         shooter = new Shooter(hardwareMap,"flywheel","tureta","unghituretaoy");
         shooter.init(telemetry,false);
         spinner = new DCSpindexer(hardwareMap,"Color1","Color2","Color3","spinner","ejector",telemetry);
@@ -71,23 +69,23 @@ public class TeleOpCipShooter extends OpMode {
         front_right = hardwareMap.dcMotor.get("rf");
         back_left = hardwareMap.dcMotor.get("lr");
         back_right = hardwareMap.dcMotor.get("rr");
-        pinpoint = new PinpointLocalizer(hardwareMap, Constants.localizerConstants);
-        startPose = new Pose(64.3, 15.74/2.0, Math.toRadians(90));
+        pinpoint = new PinpointLocalizer(hardwareMap, Constants.getLocalizerConstants());
+        startPose = new Pose(64.3, fieldY(15.74/2.0), Math.toRadians(90));
         pinpoint.setStartPose(startPose);
         double[] pose = PoseStorage.loadPose(hardwareMap.appContext);
 
         double x = pose[0];
-        double y = pose[1];
+        double y = fieldY(pose[1]);
         double heading = pose[2];
         blue = pose[3] == 1;
         if(blue){
-            targetX = 0;
+            targetX = RobotConfig.BLUE_PRIMARY_TARGET_X;
         } else {
-            targetX = 144;
+            targetX = RobotConfig.RED_PRIMARY_TARGET_X;
         }
         int motif = (int) pose[4];
         spinner.setMotif(motif);
-        targetY = 144;
+        targetY = fieldY(RobotConfig.PRIMARY_TARGET_Y);
         pinpoint.setPose(new Pose(x,y,heading));
 
         front_right.setDirection(DcMotorSimple.Direction.FORWARD);
@@ -95,56 +93,30 @@ public class TeleOpCipShooter extends OpMode {
         front_left.setDirection(DcMotorSimple.Direction.REVERSE);
         back_left.setDirection(DcMotorSimple.Direction.REVERSE);
         spinner.setMotif(21);
-        limelight = hardwareMap.get(Limelight3A.class, "limelight");
         imu = hardwareMap.get(IMU.class, "imu");
-        RevHubOrientationOnRobot orientation = new RevHubOrientationOnRobot(
-                RevHubOrientationOnRobot.LogoFacingDirection.LEFT,
-                RevHubOrientationOnRobot.UsbFacingDirection.UP
-        );
-        imu.initialize(new IMU.Parameters(orientation));
-        limelight.pipelineSwitch(blue ? 5 : 6);
-        limelight.start();
+        limelight = new Limelight(hardwareMap.get(Limelight3A.class, "limelight"), imu);
+        limelight.init(heading, AngleUnit.RADIANS);
+        limelight.changePipeline(RobotConfig.LIMELIGHT_POSITION_PIPELINE, false);
+        lastVisionCorrectionTime = getRuntime();
+        spinner.updateInventory();
     }
-    //    public void init_loop() {
-//        LLResult result = limelight.getLatestResult();
-//        if (result.isValid() && result.getFiducialResults() != null && !result.getFiducialResults().isEmpty()) {
-//            int tagID = result.getFiducialResults().get(0).getFiducialId();
-//            if ((tagID == 21 || tagID == 22 || tagID == 23) && tagID != lastTag) {
-//                spinner.setMotif(tagID);
-//                lastTag = tagID;
-//                telemetry.addLine("Tag " + tagID + " detected");
-//            }
-//        } else {
-//            telemetry.addLine("No fiducial detected or Limelight not connected");
-//        }
-//    }
-//    public void start(){
-//        limelight.pipelineSwitch(5);
-//    }
+    public void start() {
+        lastVisionCorrectionTime = getRuntime();
+    }
     public void loop(){
         applyPIDConfig();
         pinpoint.update();
+        updateLimelightPositioning();
         pose = pinpoint.getPose();
         velocity = pinpoint.getVelocity();
-//        if(limelightCorrectionMode) {
-//            LLResult result = limelight.getLatestResult();
-//            if (result != null && result.getBotpose_MT2() != null) {
-//                Pose3D LLPose = result.getBotpose_MT2();
-//                Pose pedroPose = PoseConverter.pose2DToPose(new Pose2D(DistanceUnit.INCH, LLPose.getPosition().x * INCH_PER_METER, LLPose.getPosition().y * INCH_PER_METER, AngleUnit.DEGREES, LLPose.getOrientation().getYaw()), InvertedFTCCoordinates.INSTANCE);
-//                pedroPose = processPedroPose(pedroPose);
-//                pinpoint.setPose(pedroPose);
-//            }
-//            YawPitchRollAngles orientation = imu.getRobotYawPitchRollAngles();
-//            limelight.updateRobotOrientation(normalizeAngle(orientation.getYaw() - Math.toDegrees(startPose.getHeading())));
-//            pinpoint.setHeading(normalizeAngle(orientation.getYaw(AngleUnit.RADIANS) - startPose.getHeading())); // magnetometru rev
-//        }
         Drive();
+        updateLimelightMotifTargeting();
         if(spinner.spindexerFull()){
             shooter.enableLauncher();
         } else {
             shooter.disableLauncher();
         }
-        shooter.update(pose,velocity,targetX, targetY,spinner.requestingOuttake);
+        shooter.update(pose,velocity,targetX, targetY,spinner.requestingOuttake || limelightMotifTargetingEnabled);
         switch (intakeState){
             case ON:
                 intake.setPower(1);
@@ -157,7 +129,7 @@ public class TeleOpCipShooter extends OpMode {
                 break;
         }
         if(spinner.requestingOuttake){
-            spinner.setReady(shooter.isRPMInRange() && shooter.isTurretOnTarget());
+            spinner.setReady(shooter.isRPMInRange() && shooter.isTurretOnTarget() );
         }
         spinner.update();
         sendPanelsTelemetry();
@@ -170,12 +142,12 @@ public class TeleOpCipShooter extends OpMode {
             }
         }
         if(gamepad2.right_trigger > 0.8){
-            targetX = blue ? 0 : 144;
-            targetY = 288;
+            targetX = blue ? RobotConfig.BLUE_PRIMARY_TARGET_X : RobotConfig.RED_PRIMARY_TARGET_X;
+            targetY = fieldY(RobotConfig.PRIMARY_TARGET_Y);
             spinner.requestOuttake();
         } else if (gamepad2.left_trigger > 0.8) {
-            targetX = 72;
-            targetY = 0;
+            targetX = RobotConfig.SECONDARY_TARGET_X;
+            targetY = fieldY(RobotConfig.SECONDARY_TARGET_Y);
             spinner.requestOuttake();
         } else {
             spinner.cancelOuttake(); // experimental
@@ -191,11 +163,15 @@ public class TeleOpCipShooter extends OpMode {
                 intakeState = prevIntakeState;
             }
         }
-        if(gamepad2.optionsWasPressed() && gamepad2.shareWasPressed()){
-            startPose = blue ? new Pose(27,132.5,324) : new Pose(117,132.5,216);
+        if(gamepad1.optionsWasPressed() && gamepad1.shareWasPressed()){
+            startPose = blue ? new Pose(26,fieldY(276),324) : new Pose(117,fieldY(276),216);
             pinpoint.setPose(startPose);
             imu.resetYaw();
-            gamepad2.rumble(100);
+            gamepad1.rumble(100);
+        }
+        if(gamepad1.psWasPressed()){
+            pinpoint.setHeading(Math.toRadians(270));
+            gamepad1.rumbleBlips(2);
         }
         if(gamepad2.touchpadWasPressed()){
             spinner.enabledSorting = !spinner.enabledSorting;
@@ -214,6 +190,9 @@ public class TeleOpCipShooter extends OpMode {
         spinner.setOffset((int)spinnerOffset);
 //        limelightCorrectionMode = gamepad2.left_trigger > 0.5;
     }
+    public void stop(){
+        setLimelightMotifTargetingEnabled(false);
+    }
     private void applyPIDConfig() {
         Shooter.turretKp = TeleOpCipShooterPIDConfig.turretKp;
         Shooter.turretKi = TeleOpCipShooterPIDConfig.turretKi;
@@ -231,40 +210,136 @@ public class TeleOpCipShooter extends OpMode {
         Shooter.kI_v = TeleOpCipShooterPIDConfig.flywheelKi;
         Shooter.kD_v = TeleOpCipShooterPIDConfig.flywheelKd;
         Shooter.kF_v = TeleOpCipShooterPIDConfig.flywheelKf;
+        Shooter.launcherEfficiency = Math.max(0.05, TeleOpCipShooterPIDConfig.launcherEfficiency);
+        Shooter.launcherEfficiencyDistanceK = TeleOpCipShooterPIDConfig.launcherEfficiencyDistanceK;
 
         DCSpindexer.kP = TeleOpCipShooterPIDConfig.spindexerKp;
         DCSpindexer.kI = TeleOpCipShooterPIDConfig.spindexerKi;
         DCSpindexer.kD = TeleOpCipShooterPIDConfig.spindexerKd;
+        DCSpindexer.kV = TeleOpCipShooterPIDConfig.spindexerKv;
+        DCSpindexer.kA = TeleOpCipShooterPIDConfig.spindexerKa;
+        DCSpindexer.kS = TeleOpCipShooterPIDConfig.spindexerKs;
+        DCSpindexer.MAX_VELOCITY_TICKS_PER_SECOND = TeleOpCipShooterPIDConfig.spindexerMaxVelocity;
+        DCSpindexer.MAX_ACCEL_TICKS_PER_SECOND = TeleOpCipShooterPIDConfig.spindexerMaxAccel;
+        DCSpindexer.INTEGRAL_RESET_DEADBAND = Math.max(0, TeleOpCipShooterPIDConfig.spindexerIntegralResetDeadband);
         DCSpindexer.integralMin = TeleOpCipShooterPIDConfig.spindexerIntegralMin;
         DCSpindexer.integralMax = TeleOpCipShooterPIDConfig.spindexerIntegralMax;
         DCSpindexer.SPINDEXER_SPEED = TeleOpCipShooterPIDConfig.spindexerMaxPower;
         DCSpindexer.POSITION_TOLERANCE = TeleOpCipShooterPIDConfig.spindexerPositionTolerance;
+        DCSpindexer.TRANSFER_CANCEL_DELAY_MS = Math.max(0, TeleOpCipShooterPIDConfig.spindexerTransferCancelDelayMs);
+        DCSpindexer.TRANSFER_UP_DELAY_MS = Math.max(0, TeleOpCipShooterPIDConfig.spindexerTransferUpDelayMs);
+        DCSpindexer.TRANSFER_DOWN_DELAY_MS = Math.max(0, TeleOpCipShooterPIDConfig.spindexerTransferDownDelayMs);
     }
     private void sendPanelsTelemetry() {
         if (telemetryM == null) return;
 
         shooter.appendPanelsTelemetry(telemetryM);
         spinner.appendPanelsTelemetry(telemetryM);
+        telemetryM.addData("LL Motif Targeting", limelightMotifTargetingEnabled);
+        telemetryM.addData("LL Motif Tag", limelightMotifTag);
+        telemetryM.addData("LL Motif Turret Target", limelightMotifTurretTarget);
+        telemetry.addData("LL Motif Targeting", limelightMotifTargetingEnabled);
+        telemetry.addData("LL Motif Tag", limelightMotifTag);
+        telemetry.addData("LL Motif Turret Target", "%.2f", limelightMotifTurretTarget);
         telemetryM.update(telemetry);
     }
 
-    private Pose processPedroPose(Pose pedroPose){
-        double x = pedroPose.getX();
-        double y = pedroPose.getY();
-        double heading = pedroPose.getHeading();
-        double currentTurretAngle = shooter.getCurrentTurretDeg();
-        heading = normalizeAngle(heading - currentTurretAngle);
-        x += (Math.cos(heading) * LL_OFFSET_X - Math.sin(heading) * LL_OFFSET_Y)*INCH_PER_METER;
-        y += (Math.sin(heading) * LL_OFFSET_X + Math.cos(heading) * LL_OFFSET_Y)*INCH_PER_METER;
-        x -= (Shooter.turretOffsetX * Math.cos(heading) - Shooter.turretOffsetY * Math.sin(heading))*INCH_PER_METER;
-        y -= (Shooter.turretOffsetY * Math.sin(heading) + Shooter.turretOffsetX * Math.cos(heading))*INCH_PER_METER;
-        pedroPose = new Pose(x,y,heading);
-        return pedroPose;
+    private void setLimelightMotifTargetingEnabled(boolean enabled) {
+        if (limelightMotifTargetingEnabled == enabled) return;
+
+        limelightMotifTargetingEnabled = enabled;
+        if (limelight != null) {
+            limelight.changePipeline(
+                    enabled ? RobotConfig.LIMELIGHT_MOTIF_PIPELINE : RobotConfig.LIMELIGHT_POSITION_PIPELINE,
+                    enabled
+            );
+        }
+        if (!enabled && shooter != null) {
+            shooter.clearTurretTargetAngleOverride();
+        }
+        if (!enabled) {
+            limelightMotifTag = 0;
+        }
     }
-    private double normalizeAngle(double angle) {
-        while (angle > 180) angle -= 360;
-        while (angle < -180) angle += 360;
-        return angle;
+
+    private void updateLimelightMotifTargeting() {
+        if (!limelightMotifTargetingEnabled) return;
+
+        targetX = RobotConfig.MOTIF_X;
+        targetY = fieldY(RobotConfig.MOTIF_Y);
+        limelightMotifTurretTarget = TurretGeometry.mountedTurretAngleToPoint(
+                pose,
+                RobotConfig.TURRET_OFFSET_X_METERS,
+                RobotConfig.TURRET_OFFSET_Y_METERS,
+                RobotConfig.LIMELIGHT_OFFSET_X_METERS,
+                RobotConfig.LIMELIGHT_OFFSET_Y_METERS,
+                RobotConfig.MOTIF_X,
+                fieldY(RobotConfig.MOTIF_Y)
+        );
+        shooter.setTurretTargetAngleOverride(limelightMotifTurretTarget);
+
+        limelight.setTurretYawOffset(shooter.getCurrentTurretDeg(), AngleUnit.DEGREES);
+        limelight.update();
+        if (!limelight.isFreshData()) return;
+
+        int tagID = limelight.getTagID();
+        if (tagID == 21 || tagID == 22 || tagID == 23) {
+            limelightMotifTag = tagID;
+            spinner.setMotif(tagID);
+        }
+    }
+
+    private void updateLimelightPositioning() {
+        if (limelightMotifTargetingEnabled || limelight == null) return;
+
+        limelight.setTurretYawOffset(shooter.getCurrentTurretDeg(), AngleUnit.DEGREES);
+        limelight.update();
+        if (limelight.isFreshData()) {
+            pinpoint.setPose(getVisionCorrectedPose(pinpoint.getPose(), shiftedVisionPose(limelight.getPose())));
+        }
+    }
+
+    private Pose shiftedVisionPose(Pose visionPose) {
+        if (visionPose == null) return null;
+        return new Pose(visionPose.getX(), fieldY(visionPose.getY()), visionPose.getHeading());
+    }
+
+    private static double fieldY(double y) {
+        return y - Y_OFFSET;
+    }
+
+    private Pose getVisionCorrectedPose(Pose odometryPose, Pose visionPose) {
+        if(odometryPose == null || visionPose == null) return odometryPose;
+        double dx = visionPose.getX() - odometryPose.getX();
+        double dy = visionPose.getY() - odometryPose.getY();
+        double distance = Math.hypot(dx, dy);
+        double headingError = wrapRadians(visionPose.getHeading() - odometryPose.getHeading());
+        if(distance > RobotConfig.VISION_MAX_JUMP_INCHES) return odometryPose;
+        if(Math.abs(Math.toDegrees(headingError)) > RobotConfig.VISION_MAX_HEADING_JUMP_DEG) return odometryPose;
+
+        double now = getRuntime();
+        double dt = Math.max(now - lastVisionCorrectionTime, 0.02);
+        double blendedDx = dx * RobotConfig.VISION_BLEND;
+        double blendedDy = dy * RobotConfig.VISION_BLEND;
+        double correctionDistance = Math.hypot(blendedDx, blendedDy);
+        double maxCorrection = RobotConfig.VISION_MAX_SPEED_INCHES * dt;
+        if(correctionDistance > maxCorrection && correctionDistance > 0) {
+            double scale = maxCorrection / correctionDistance;
+            blendedDx *= scale;
+            blendedDy *= scale;
+        }
+        lastVisionCorrectionTime = now;
+        return new Pose(
+                odometryPose.getX() + blendedDx,
+                odometryPose.getY() + blendedDy,
+                wrapRadians(odometryPose.getHeading() + headingError * RobotConfig.VISION_BLEND)
+        );
+    }
+
+    private double wrapRadians(double angle) {
+        angle = (angle + Math.PI) % (2 * Math.PI);
+        if (angle < 0) angle += 2 * Math.PI;
+        return angle - Math.PI;
     }
     private void Drive() {
         double left_x = gamepad1.left_stick_x;

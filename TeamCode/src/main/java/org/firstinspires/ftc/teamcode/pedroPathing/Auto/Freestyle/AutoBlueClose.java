@@ -7,7 +7,6 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.Subsystems.RobotConfig;
-import org.firstinspires.ftc.teamcode.Subsystems.TurretGeometry;
 import org.firstinspires.ftc.teamcode.pedroPathing.Paths.BlueClose;
 
 @Autonomous(name = "AutoBlueClose", group = "AutoTimisoara")
@@ -53,14 +52,7 @@ public class AutoBlueClose extends FreestyleAutoBase {
         }
         switch (pathState) {
             case 0:
-                robot.artifactHandler.setTurretTargetAngleOverride(TurretGeometry.mountedTurretAngleToPoint(
-                        pose,
-                        RobotConfig.TURRET_OFFSET_X_METERS,
-                        RobotConfig.TURRET_OFFSET_Y_METERS,
-                        RobotConfig.LIMELIGHT_OFFSET_Y_METERS,
-                        RobotConfig.MOTIF_X,
-                        RobotConfig.MOTIF_Y
-                ));
+                aimLimelightAtMotifTarget();
                 followPath(paths.Path1, 1,RobotConfig.AUTO_PATH_POWER);
                 break;
             case 1:

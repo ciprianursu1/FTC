@@ -88,7 +88,7 @@ public class TeleOpTemplate extends OpMode {
         boolean alliance = savedData[3] == 1; // true = Blue, false = Red
         int tagID = (int) savedData[4];
 
-        pinpointLocalizer = new PinpointLocalizer(hardwareMap, Constants.localizerConstants);
+        pinpointLocalizer = new PinpointLocalizer(hardwareMap, Constants.getLocalizerConstants());
         pinpointLocalizer.setPose(startPose);
         telemetryM = PanelsTelemetry.INSTANCE.getTelemetry();
 

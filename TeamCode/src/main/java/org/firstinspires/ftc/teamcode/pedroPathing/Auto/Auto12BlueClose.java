@@ -21,7 +21,7 @@ import com.pedropathing.geometry.Pose;
 import com.qualcomm.robotcore.util.Range;
 import org.firstinspires.ftc.teamcode.TeleOp.Main.Shooter;
 
-@Autonomous(name = "Auto12BlueClose", group = "Test")
+//@Autonomous(name = "Auto12BlueClose", group = "Test")
 public class Auto12BlueClose extends OpMode {
 
     /* ===================== PEDRO ===================== */

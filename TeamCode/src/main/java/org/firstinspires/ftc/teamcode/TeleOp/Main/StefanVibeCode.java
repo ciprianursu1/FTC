@@ -795,7 +795,7 @@ public class StefanVibeCode extends OpMode {
         follower = Constants.createFollower(hardwareMap);
 
         startPose = new Pose(57, 9, Math.toRadians(90));
-        pinpoint = new PinpointLocalizer(hardwareMap, Constants.localizerConstants);
+        pinpoint = new PinpointLocalizer(hardwareMap, Constants.getLocalizerConstants());
         pinpoint.setStartPose(startPose);
         pinpoint.setPose(startPose);
 

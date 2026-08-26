@@ -1,7 +1,7 @@
 package org.firstinspires.ftc.teamcode.pedroPathing;
 
-import com.pedropathing.control.FilteredPIDFCoefficients;
 import com.pedropathing.control.PIDFCoefficients;
+import com.pedropathing.control.FilteredPIDFCoefficients;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.follower.FollowerConstants;
 import com.pedropathing.ftc.FollowerBuilder;
@@ -15,53 +15,99 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 
 public class Constants {
+
+    public static PinpointConstants getLocalizerConstants() {
+        return localizerConstants;
+    }
     public static FollowerConstants followerConstants = new FollowerConstants()
             .mass(15)
-            .lateralZeroPowerAcceleration(-55.918781308691955)
-            .forwardZeroPowerAcceleration(-42.52192734744504)
-            .translationalPIDFCoefficients(new PIDFCoefficients(0.025, 0, 0.0035, 0.025))
-            .headingPIDFCoefficients(new PIDFCoefficients(0.35, 0, 0.01, 0.03))
-            .drivePIDFCoefficients(new FilteredPIDFCoefficients(0.007, 0, 0.000001, 0.6, 0.0))
-            .centripetalScaling(0.005);
+            .forwardZeroPowerAcceleration(-35)
+            .lateralZeroPowerAcceleration(-45)
+            .translationalPIDFCoefficients(new PIDFCoefficients(
+                    0.09,
+                    0,
+                    0.00005,
+                    0.005
+            ))
+            .translationalPIDFSwitch(20)
+            .secondaryTranslationalPIDFCoefficients(new PIDFCoefficients(
+                    0.06,
+                    0,
+                    0.0025,
+                    0.001
+            ))
+            .headingPIDFCoefficients(new PIDFCoefficients(
+                    1.1,
+                    0,
+                    0,
+                    0.01
+            ))
+            .secondaryHeadingPIDFCoefficients(new PIDFCoefficients(
+                    2.8,
+                    0,
+                    0.1,
+                    0.0005
+            ))
+            .drivePIDFCoefficients(new FilteredPIDFCoefficients(
+                    0.1,
+                    0,
+                    0.00035,
+                    0.6,
+                    0.015
+            ))
+            .secondaryDrivePIDFCoefficients(new FilteredPIDFCoefficients(
+                    0.02,
+                    0,
+                    0.000005,
+                    0.6,
+                    0.01
+            ))
+            .drivePIDFSwitch(15)
+            .centripetalScaling(0.0005);
 
     public static MecanumConstants driveConstants = new MecanumConstants()
-            .maxPower(1)
+            .leftFrontMotorName("lf")
+            .leftRearMotorName("lr")
             .rightFrontMotorName("rf")
             .rightRearMotorName("rr")
-            .leftRearMotorName("lr")
-            .leftFrontMotorName("lf")
-
-            .xVelocity(77.00702384888658)
-            .yVelocity(60.67932705616388)
-
-
             .leftFrontMotorDirection(DcMotorSimple.Direction.REVERSE)
             .leftRearMotorDirection(DcMotorSimple.Direction.REVERSE)
             .rightFrontMotorDirection(DcMotorSimple.Direction.FORWARD)
-            .rightRearMotorDirection(DcMotorSimple.Direction.FORWARD);
+            .rightRearMotorDirection(DcMotorSimple.Direction.FORWARD)
+            .xVelocity(61.722)
+            .yVelocity(57.464);
 
     public static PinpointConstants localizerConstants = new PinpointConstants()
-            .forwardPodY(-18.125)
-            .strafePodX(-6.85)
-            .distanceUnit(DistanceUnit.CM)
-            .hardwareMapName("pinpoint")
-            .encoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD)
+            .forwardPodY(-7.1356)
+            .strafePodX(-2.697)
+            .distanceUnit(DistanceUnit.INCH)
             .forwardEncoderDirection(GoBildaPinpointDriver.EncoderDirection.FORWARD)
             .strafeEncoderDirection(GoBildaPinpointDriver.EncoderDirection.REVERSED);
+    /**
+     These are the PathConstraints in order:
+     tValueConstraint, velocityConstraint, translationalConstraint, headingConstraint, timeoutConstraint,
+     brakingStrength, BEZIER_CURVE_SEARCH_LIMIT, brakingStart
 
-    public static PathConstraints pathConstraints = new PathConstraints
-            (
-                    0.99,
-                    100,
-                    1.2,
-                    1
-            );
+     The BEZIER_CURVE_SEARCH_LIMIT should typically be left at 10 and shouldn't be changed.
+     */
 
+    public static PathConstraints pathConstraints = new PathConstraints(
+            0.995,
+            0.1,
+            0.1,
+            0.009,
+            50,
+            1.25,
+            10,
+            1
+    );
+
+    //Add custom localizers or drivetrains here
     public static Follower createFollower(HardwareMap hardwareMap) {
         return new FollowerBuilder(followerConstants, hardwareMap)
-                .pathConstraints(pathConstraints)
                 .mecanumDrivetrain(driveConstants)
                 .pinpointLocalizer(localizerConstants)
+                .pathConstraints(pathConstraints)
                 .build();
     }
 }

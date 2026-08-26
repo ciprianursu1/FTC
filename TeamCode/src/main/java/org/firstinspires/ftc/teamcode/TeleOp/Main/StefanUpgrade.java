@@ -462,7 +462,7 @@ public class StefanUpgrade extends LinearOpMode {
     }
 
     private void initLocalization() {
-        pinpoint = new PinpointLocalizer(hardwareMap, Constants.localizerConstants);
+        pinpoint = new PinpointLocalizer(hardwareMap, Constants.getLocalizerConstants());
         startPose = new Pose(64.3, 15.74/2.0, Math.toRadians(90));
         pinpoint.setStartPose(startPose);
     }
@@ -572,7 +572,7 @@ public class StefanUpgrade extends LinearOpMode {
         colorsensorSLot1 = hardwareMap.colorSensor.get("Color1");
         colorsensorSLot2 = hardwareMap.colorSensor.get("Color2");
         colorsensorSLot3 = hardwareMap.colorSensor.get("Color3");
-        pinpoint = new PinpointLocalizer(hardwareMap, Constants.localizerConstants);
+        pinpoint = new PinpointLocalizer(hardwareMap, Constants.getLocalizerConstants());
     }
 
     private void SetWheelsPower() {

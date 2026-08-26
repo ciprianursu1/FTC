@@ -24,7 +24,7 @@ public class DCSpindexer {
     final double TICKS_PER_120 = TICKS_PER_REV/3.0;
     public static double SPINDEXER_SPEED = 0.8;
     final double TRANSFER_UP = 0.02;
-    final double TRANSFER_DOWN = 0.3;
+    final double TRANSFER_DOWN = 0.32;
     final double GREEN_MIN = 140;
     final double GREEN_MAX = 175;
     final double PURPLE_MIN = 190;
@@ -56,14 +56,33 @@ public class DCSpindexer {
     int lastError = 0;
     double errorSum = 0;
     int tickOffset = 0;
-    public static double kP = 0.009;
-    public static double kI = 0.0005;
-    public static double kD = 0.00005;
-    public static double integralMin = -5;
-    public static double integralMax = 5;
+    public static double kP = 0.003;
+    public static double kI = 0.001;
+    public static double kD = 0.00002;
+    public static double kV = 0.0001;
+    public static double kA = 0.000015;
+    public static double kS = 0;
+    public static double MAX_VELOCITY_TICKS_PER_SECOND = 1800;
+    public static double MAX_ACCEL_TICKS_PER_SECOND = 8000;
+    public static double TRANSFER_CANCEL_DELAY_MS = 300;
+    public static double TRANSFER_UP_DELAY_MS = 200;
+    public static double TRANSFER_DOWN_DELAY_MS = 250;
+    public static double INTEGRAL_RESET_DEADBAND = 1;
+    public static double integralMin = -20;
+    public static double integralMax = 20;
     int pidError = 0;
     int pidDerivative = 0;
     double pidOutput = 0;
+    double pidVelocityFeedforward = 0;
+    double pidAccelerationFeedforward = 0;
+    double pidFrictionFeedforward = 0;
+    double pidTotalFeedforward = 0;
+    double pidTargetVelocity = 0;
+    double pidTargetAcceleration = 0;
+    double pidActualVelocity = 0;
+    double pidVelocityError = 0;
+    boolean pidIntegralResetOnDeadband = false;
+    long lastPidTimestampNs = 0;
     public boolean requestingOuttake = false;
     boolean lastDelayActive = false;
     boolean outtakeFinished = false;
@@ -127,7 +146,7 @@ public class DCSpindexer {
     public void cancelOuttake(){
         requestingOuttake = false;
     }
-    private void startDelay(int ms){
+    private void startDelay(double ms){
         delay = ms;
         time.reset();
     }
@@ -217,31 +236,76 @@ public class DCSpindexer {
     private void resetPID() {
         lastError = 0;
         errorSum = 0;
+        pidIntegralResetOnDeadband = false;
+        pidTargetVelocity = 0;
+        pidTargetAcceleration = 0;
+        pidVelocityFeedforward = 0;
+        pidAccelerationFeedforward = 0;
+        pidFrictionFeedforward = 0;
+        pidTotalFeedforward = 0;
+        lastPidTimestampNs = 0;
     }
     private void updateSpindexerPID(int targetPosition) {
         currentPosition = spindexer.getCurrentPosition() + tickOffset;
         int error = targetPosition - currentPosition;
+        long now = System.nanoTime();
+        double dt = lastPidTimestampNs == 0 ? 0 : (now - lastPidTimestampNs) / 1_000_000_000.0;
+        lastPidTimestampNs = now;
 
         int derivative = error - lastError;
         pidError = error;
         pidDerivative = derivative;
         lastError = error;
-        errorSum += error;
-        errorSum = Math.max(integralMin, Math.min(integralMax, errorSum));
+        pidIntegralResetOnDeadband = Math.abs(error) <= INTEGRAL_RESET_DEADBAND;
+        if (pidIntegralResetOnDeadband) {
+            errorSum = 0;
+        } else {
+            errorSum += error;
+            errorSum = Math.max(integralMin, Math.min(integralMax, errorSum));
+        }
+
+        pidActualVelocity = spindexer.getVelocity();
+        double previousTargetVelocity = pidTargetVelocity;
+        pidTargetVelocity = getProfiledTargetVelocity(error, dt);
+        pidTargetAcceleration = dt > 0 ? (pidTargetVelocity - previousTargetVelocity) / dt : 0;
+        pidVelocityError = pidTargetVelocity - pidActualVelocity;
+        pidVelocityFeedforward = pidTargetVelocity * kV;
+        pidAccelerationFeedforward = pidTargetAcceleration * kA;
+        pidFrictionFeedforward = Math.abs(pidTargetVelocity) > 0 ? Math.signum(pidTargetVelocity) * kS : 0;
+        pidTotalFeedforward = pidVelocityFeedforward + pidAccelerationFeedforward + pidFrictionFeedforward;
 
         double output =
                 (error * kP) +
                         (errorSum * kI) +
-                        (derivative * kD);
+                        (derivative * kD) +
+                        pidTotalFeedforward;
 
         output = Math.max(-SPINDEXER_SPEED, Math.min(SPINDEXER_SPEED, output));
         pidOutput = output;
 
         spindexer.setPower(output);
     }
+    private double getProfiledTargetVelocity(int error, double dt) {
+        if (Math.abs(error) <= POSITION_TOLERANCE) return 0;
+
+        double maxVelocity = Math.max(0, MAX_VELOCITY_TICKS_PER_SECOND);
+        double maxAccel = Math.max(0, MAX_ACCEL_TICKS_PER_SECOND);
+        double velocityLimit = maxVelocity;
+        if (maxAccel > 0) {
+            velocityLimit = Math.min(maxVelocity, Math.sqrt(2.0 * maxAccel * Math.abs(error)));
+        }
+
+        double desiredVelocity = Math.signum(error) * velocityLimit;
+        if (dt <= 0 || maxAccel <= 0) return desiredVelocity;
+
+        double maxDelta = maxAccel * dt;
+        double delta = desiredVelocity - pidTargetVelocity;
+        delta = Math.max(-maxDelta, Math.min(maxDelta, delta));
+        return pidTargetVelocity + delta;
+    }
     public static double POSITION_TOLERANCE = 1;
     int notBusyConfidence = 0;
-    final int BUSY_THRESHOLD = 3;
+    final int BUSY_THRESHOLD = 5;
     private boolean spindexerAtTarget() {
         if (delayActive()){
             notBusyConfidence = 0;
@@ -343,15 +407,16 @@ public class DCSpindexer {
                 }
                 break;
             case CLASSIFYING:
-                // Turn LEDs on
-                for (RevColorSensorV3 sensor : colorSensors) {
-                    if (sensor instanceof SwitchableLight) {
-                        ((SwitchableLight) sensor).enableLight(true);
+                if(!spindexerFull()) {
+                    // Turn LEDs on
+                    for (RevColorSensorV3 sensor : colorSensors) {
+                        if (sensor instanceof SwitchableLight) {
+                            ((SwitchableLight) sensor).enableLight(true);
+                        }
                     }
-                }
 
-                boolean classified = false;
-                int i = 0;
+                    boolean classified = false;
+                    int i = 0;
                     ArtifactColor reading = getColor(colorSensors[i]);
 
                     // Update confidence counters
@@ -381,55 +446,63 @@ public class DCSpindexer {
                         classified = true;
                     }
 
-                // Stay in CLASSIFYING until a color is confirmed
-                if (classified) {
-                    Arrays.fill(purpleConfidence, 0);
-                    Arrays.fill(greenConfidence, 0);
-                    Arrays.fill(emptyConfidence, 0);
-                    if(slotColors[0] != ArtifactColor.EMPTY) {
-                        state = SpindexerState.ROTATING_TO_EMPTY;
+                    // Stay in CLASSIFYING until a color is confirmed
+                    if (classified) {
+                        Arrays.fill(purpleConfidence, 0);
+                        Arrays.fill(greenConfidence, 0);
+                        Arrays.fill(emptyConfidence, 0);
+                        if (slotColors[0] != ArtifactColor.EMPTY) {
+                            state = SpindexerState.ROTATING_TO_EMPTY;
+                        }
                     }
-                }
-                if(requestingOuttake){
-                    if (spindexerEmpty()) break;
-                    if(!preOuttakeOffsetDone) {
+                } else {
+                    if (!preOuttakeOffsetDone) {
                         targetPosition += (int) (TICKS_PER_REV / 2.0) - 9;
                         preOuttakeOffsetDone = true;
                     }
-                    motifIndex = 0;
-                    int nextSlot = findSlotForColor(motif[0]);
-                    if(nextSlot != -1) {
-                        rotateToSlot(nextSlot);
-                        transferUp = true;
-                        state = SpindexerState.ROTATING_TO_OUTTAKE;
-                        preOuttakeOffsetDone = false;
-                    }
                 }
+                    if(requestingOuttake){
+                        if (spindexerEmpty()) break;
+                        if (!preOuttakeOffsetDone) {
+                            targetPosition += (int) (TICKS_PER_REV / 2.0) - 9;
+                            preOuttakeOffsetDone = true;
+                        }
+                        motifIndex = 0;
+                        int nextSlot = findSlotForColor(motif[0]);
+                        if(nextSlot != -1) {
+                            rotateToSlot(nextSlot);
+                            transferUp = true;
+                            state = SpindexerState.ROTATING_TO_OUTTAKE;
+                            preOuttakeOffsetDone = false;
+                        }
+                    }
+
 
                 break;
             case WAITING_FOR_OBJECT:
                 state = SpindexerState.CLASSIFYING;
                 break;
             case TRANSFERRING:
+
                 if(!requestingOuttake) {
                     targetPosition = 0;
                     state = SpindexerState.ROTATING_TO_EMPTY;
                     transfer.setPosition(TRANSFER_DOWN);
-                    startDelay(500);
+                    startDelay(TRANSFER_CANCEL_DELAY_MS);
                     transferUp = false;
                     outtakeFinished = true;
                     break;
                 }
                 if(transferUp) {
-                    if(readyToShoot) {
+                    if(readyToShoot && spindexerAtTarget()) {
                         transfer.setPosition(TRANSFER_UP);
-                        startDelay(300);
+                        startDelay(TRANSFER_UP_DELAY_MS);
                         transferUp = false;
                         slotColors[0] = ArtifactColor.EMPTY;
                     }
                 } else {
                     transfer.setPosition(TRANSFER_DOWN);
-                    startDelay(500);
+                    startDelay(TRANSFER_DOWN_DELAY_MS);
                     int nextSlot = findSlotForColor(motif[motifIndex%2 + 1]);
                     motifIndex++;
                     if(nextSlot != -1) {
@@ -471,8 +544,17 @@ public class DCSpindexer {
         telemetry.addData("Motor Target", targetPosition);
         telemetry.addData("Motor Pos", spindexer.getCurrentPosition());
         telemetry.addData("Motor Busy", spindexer.isBusy());
-        telemetry.addData("PID", "P %.4f I %.4f D %.4f", kP, kI, kD);
+        telemetry.addData("PID", "P %.4f I %.4f D %.4f V %.4f A %.4f S %.4f", kP, kI, kD, kV, kA, kS);
         telemetry.addData("PID Integral", "%.2f", errorSum);
+        telemetry.addData("PID Integral Reset Deadband", "%.2f / %s", INTEGRAL_RESET_DEADBAND, pidIntegralResetOnDeadband);
+        telemetry.addData("Target Velocity", "%.1f ticks/s", pidTargetVelocity);
+        telemetry.addData("Target Accel", "%.1f ticks/s/s", pidTargetAcceleration);
+        telemetry.addData("Actual Velocity", "%.1f ticks/s", pidActualVelocity);
+        telemetry.addData("Velocity Error", "%.1f ticks/s", pidVelocityError);
+        telemetry.addData("PID Velocity FF", "%.4f", pidVelocityFeedforward);
+        telemetry.addData("PID Accel FF", "%.4f", pidAccelerationFeedforward);
+        telemetry.addData("PID Friction FF", "%.4f", pidFrictionFeedforward);
+        telemetry.addData("PID Total FF", "%.4f", pidTotalFeedforward);
 
         telemetry.addData("Requesting Outtake", requestingOuttake);
         telemetry.addData("Ready To Shoot", readyToShoot);
@@ -488,6 +570,7 @@ public class DCSpindexer {
 
         telemetry.addData("Transfer Servo", transfer.getPosition());
         telemetry.addData("Delay Active", delayActive());
+        telemetry.addData("Transfer Delays", "cancel %.0f up %.0f down %.0f", TRANSFER_CANCEL_DELAY_MS, TRANSFER_UP_DELAY_MS, TRANSFER_DOWN_DELAY_MS);
     }
     public void appendPanelsTelemetry(TelemetryManager telemetryM) {
         if (telemetryM == null) return;
@@ -497,12 +580,30 @@ public class DCSpindexer {
         telemetryM.addData("Spindexer Error", pidError);
         telemetryM.addData("Spindexer Output", pidOutput);
         telemetryM.addData("Spindexer Error Sum", errorSum);
+        telemetryM.addData("Spindexer Integral Reset Deadband", INTEGRAL_RESET_DEADBAND);
+        telemetryM.addData("Spindexer Integral Reset Active", pidIntegralResetOnDeadband);
         telemetryM.addData("Spindexer Derivative", pidDerivative);
         telemetryM.addData("Spindexer kP", kP);
         telemetryM.addData("Spindexer kI", kI);
         telemetryM.addData("Spindexer kD", kD);
+        telemetryM.addData("Spindexer kV", kV);
+        telemetryM.addData("Spindexer kA", kA);
+        telemetryM.addData("Spindexer kS", kS);
+        telemetryM.addData("Spindexer Target Velocity", pidTargetVelocity);
+        telemetryM.addData("Spindexer Target Accel", pidTargetAcceleration);
+        telemetryM.addData("Spindexer Actual Velocity", pidActualVelocity);
+        telemetryM.addData("Spindexer Velocity Error", pidVelocityError);
+        telemetryM.addData("Spindexer Velocity FF", pidVelocityFeedforward);
+        telemetryM.addData("Spindexer Accel FF", pidAccelerationFeedforward);
+        telemetryM.addData("Spindexer Friction FF", pidFrictionFeedforward);
+        telemetryM.addData("Spindexer Total FF", pidTotalFeedforward);
+        telemetryM.addData("Spindexer Max Velocity", MAX_VELOCITY_TICKS_PER_SECOND);
+        telemetryM.addData("Spindexer Max Accel", MAX_ACCEL_TICKS_PER_SECOND);
         telemetryM.addData("Spindexer Max Power", SPINDEXER_SPEED);
         telemetryM.addData("Spindexer Position Tolerance", POSITION_TOLERANCE);
+        telemetryM.addData("Spindexer Transfer Cancel Delay", TRANSFER_CANCEL_DELAY_MS);
+        telemetryM.addData("Spindexer Transfer Up Delay", TRANSFER_UP_DELAY_MS);
+        telemetryM.addData("Spindexer Transfer Down Delay", TRANSFER_DOWN_DELAY_MS);
     }
 
 

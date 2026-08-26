@@ -252,7 +252,7 @@ public class TeleOp_Stefan_Cip_Tureta extends LinearOpMode {
     /* ========================================================================================= */
 
     private void initLocalization() {
-        pinpoint = new PinpointLocalizer(hardwareMap, Constants.localizerConstants);
+        pinpoint = new PinpointLocalizer(hardwareMap, Constants.getLocalizerConstants());
         startPose = new Pose(22, 127, Math.toRadians(-36));
         pinpoint.setStartPose(startPose);
     }
@@ -360,7 +360,7 @@ public class TeleOp_Stefan_Cip_Tureta extends LinearOpMode {
         colorsensorSLot2 = hardwareMap.colorSensor.get("Color2");
         colorsensorSLot3 = hardwareMap.colorSensor.get("Color3");
 
-        pinpoint = new PinpointLocalizer(hardwareMap, Constants.localizerConstants);
+        pinpoint = new PinpointLocalizer(hardwareMap, Constants.getLocalizerConstants());
         Pose startPos = new Pose(0, 0, 0);
         pinpoint.setStartPose(startPos);
     }

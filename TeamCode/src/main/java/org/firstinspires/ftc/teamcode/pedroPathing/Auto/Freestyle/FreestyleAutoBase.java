@@ -29,6 +29,7 @@ import org.firstinspires.ftc.teamcode.Subsystems.RobotConfig;
 import org.firstinspires.ftc.teamcode.Subsystems.SlotChanger;
 import org.firstinspires.ftc.teamcode.Subsystems.Spindexer;
 import org.firstinspires.ftc.teamcode.Subsystems.TransferServo;
+import org.firstinspires.ftc.teamcode.Subsystems.TurretGeometry;
 import org.firstinspires.ftc.teamcode.Subsystems.TurretSwivel;
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 
@@ -47,6 +48,10 @@ public abstract class FreestyleAutoBase extends OpMode {
     protected abstract void initPaths();
     protected abstract void runPathState();
 
+    protected boolean isBlueAlliance() {
+        return true;
+    }
+
     @Override
     public void init() {
         timer = new ElapsedTime();
@@ -54,7 +59,7 @@ public abstract class FreestyleAutoBase extends OpMode {
         follower = Constants.createFollower(hardwareMap);
         follower.setStartingPose(pose);
 
-        pinpointLocalizer = new PinpointLocalizer(hardwareMap, Constants.localizerConstants);
+        pinpointLocalizer = new PinpointLocalizer(hardwareMap, Constants.getLocalizerConstants());
         pinpointLocalizer.setPose(pose);
 
         initPaths();
@@ -100,7 +105,7 @@ public abstract class FreestyleAutoBase extends OpMode {
                     pose.getX(),
                     pose.getY(),
                     pose.getHeading(),
-                    true,
+                    isBlueAlliance(),
                     motifTag
             );
         }
@@ -115,6 +120,17 @@ public abstract class FreestyleAutoBase extends OpMode {
             pathStarted = false;
             pathState = nextPathState;
         }
+    }
+    protected void aimLimelightAtMotifTarget() {
+        robot.artifactHandler.setTurretTargetAngleOverride(TurretGeometry.mountedTurretAngleToPoint(
+                pose,
+                RobotConfig.TURRET_OFFSET_X_METERS,
+                RobotConfig.TURRET_OFFSET_Y_METERS,
+                RobotConfig.LIMELIGHT_OFFSET_X_METERS,
+                RobotConfig.LIMELIGHT_OFFSET_Y_METERS,
+                RobotConfig.MOTIF_X,
+                RobotConfig.MOTIF_Y
+        ));
     }
 
     private Robot createRobot() {
@@ -182,6 +198,10 @@ public abstract class FreestyleAutoBase extends OpMode {
                 RobotConfig.tuneV3
         );
 
+        double primaryTargetX = isBlueAlliance()
+                ? RobotConfig.BLUE_PRIMARY_TARGET_X
+                : RobotConfig.RED_PRIMARY_TARGET_X;
+
         ArtifactHandler artifactHandler = new ArtifactHandler(
                 spindexer,
                 new TransferServo(
@@ -213,7 +233,7 @@ public abstract class FreestyleAutoBase extends OpMode {
                         RobotConfig.TURRET_START_ANGLE
                 ),
                 pinpointLocalizer,
-                RobotConfig.BLUE_PRIMARY_TARGET_X,
+                primaryTargetX,
                 RobotConfig.PRIMARY_TARGET_Y,
                 RobotConfig.TARGET_Z,
                 RobotConfig.TURRET_OFFSET_X_METERS,
@@ -229,12 +249,12 @@ public abstract class FreestyleAutoBase extends OpMode {
                 gamepad1,
                 gamepad2,
                 pinpointLocalizer,
-                RobotConfig.BLUE_RESET_POSE,
+                isBlueAlliance() ? RobotConfig.BLUE_RESET_POSE : RobotConfig.RED_RESET_POSE,
                 RobotConfig.autoAimZones,
                 RobotConfig.autoAimZoneTargets,
-                new double[]{RobotConfig.BLUE_PRIMARY_TARGET_X, RobotConfig.PRIMARY_TARGET_Y},
+                new double[]{primaryTargetX, RobotConfig.PRIMARY_TARGET_Y},
                 new double[]{RobotConfig.SECONDARY_TARGET_X, RobotConfig.SECONDARY_TARGET_Y},
-                true,
+                isBlueAlliance(),
                 true,
                 telemetry
         );

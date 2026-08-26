@@ -16,21 +16,32 @@ public class BlueClose {
     public PathChain Path8;
     public PathChain Path9;
 
+    private final double yOffset;
+
+    private Pose pose(double x, double y) {
+        return new Pose(x, y - yOffset);
+    }
+
     public BlueClose(Follower follower) {
+        this(follower, 0);
+    }
+
+    public BlueClose(Follower follower, double yOffset) {
+        this.yOffset = yOffset;
         Path1 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(26.000, 276.000),
+                                pose(26.000, 276.000),
 
-                                new Pose(60.000, 226.000)
+                                pose(60.000, 264)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(324.0), Math.toRadians(259.2))
                 .build();
         Path2 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(60.000, 226.000),
+                                pose(60.000, 264),
 
-                                new Pose(60.000, 226.000)
+                                pose(60.000, 226.000)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(259.2), Math.toRadians(311.5))
@@ -38,9 +49,9 @@ public class BlueClose {
 
         Path3 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(60.000, 226.000),
+                                pose(60.000, 226.000),
 
-                                new Pose(44.000, 228.000)
+                                pose(44.000, 228.000)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(311.5), Math.toRadians(180.0))
@@ -48,9 +59,9 @@ public class BlueClose {
 
         Path4 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(44.000, 228.000),
+                                pose(44.000, 228.000),
 
-                                new Pose(17.000, 228.000)
+                                pose(24.000, 228.000)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(180.0), Math.toRadians(180.0))
@@ -58,9 +69,9 @@ public class BlueClose {
 
         Path5 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(17.000, 228.000),
+                                pose(24.000, 228.000),
 
-                                new Pose(60.000, 226.000)
+                                pose(60.000, 226.000)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(180.0), Math.toRadians(311.5))
@@ -68,9 +79,9 @@ public class BlueClose {
 
         Path6 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(60.000, 226.000),
+                                pose(60.000, 226.000),
 
-                                new Pose(44.000, 204.000)
+                                pose(44.000, 204.000)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(311.5), Math.toRadians(180.0))
@@ -78,9 +89,9 @@ public class BlueClose {
 
         Path7 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(44.000, 204.000),
+                                pose(44.000, 204.000),
 
-                                new Pose(9.000, 203.000)
+                                pose(12.000, 203.000)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(180.0), Math.toRadians(180.0))
@@ -88,9 +99,9 @@ public class BlueClose {
 
         Path8 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(9.000, 203.000),
+                                pose(12.000, 203.000),
 
-                                new Pose(60.000, 226.000)
+                                pose(60.000, 226.000)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(180.0), Math.toRadians(311.5))
@@ -98,9 +109,9 @@ public class BlueClose {
 
         Path9 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(60.000, 226.000),
+                                pose(60.000, 226.000),
 
-                                new Pose(44.000, 204.000)
+                                pose(44.000, 204.000)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(311.5), Math.toRadians(180.0))

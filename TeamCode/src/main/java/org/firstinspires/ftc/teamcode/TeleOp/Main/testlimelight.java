@@ -126,7 +126,7 @@ public class testlimelight extends LinearOpMode {
     }
 
     private void initLocalization() {
-        pinpoint = new PinpointLocalizer(hardwareMap, Constants.localizerConstants);
+        pinpoint = new PinpointLocalizer(hardwareMap, Constants.getLocalizerConstants());
         pinpoint.setStartPose(startPose);
     }
 

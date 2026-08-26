@@ -15,22 +15,33 @@ public class BlueShared {
     public PathChain Path8;
     public PathChain Path9;
 
+    private final double yOffset;
+
+    private Pose pose(double x, double y) {
+        return new Pose(x, y - yOffset);
+    }
+
 
     public BlueShared(Follower follower) {
+        this(follower, 0);
+    }
+
+    public BlueShared(Follower follower, double yOffset) {
+        this.yOffset = yOffset;
         Path1 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(60.000, 28.000),
+                                pose(60.000, 28.000),
 
-                                new Pose(46.000, 60.000)
+                                pose(46.000, 60.000)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(127.0), Math.toRadians(263.5))
                 .build();
         Path2 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(46.000, 60.000),
+                                pose(46.000, 60.000),
 
-                                new Pose(46.000, 60.000)
+                                pose(46.000, 60.000)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(263.5), Math.toRadians(116.0))
@@ -38,9 +49,9 @@ public class BlueShared {
 
         Path3 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(46.000, 60.000),
+                                pose(46.000, 60.000),
 
-                                new Pose(46.000, 60.000)
+                                pose(46.000, 60.000)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(116.0), Math.toRadians(180.0))
@@ -48,9 +59,9 @@ public class BlueShared {
 
         Path4 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(46.000, 60.000),
+                                pose(46.000, 60.000),
 
-                                new Pose(18.000, 60.000)
+                                pose(18.000, 60.000)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(180.0), Math.toRadians(180.0))
@@ -58,9 +69,9 @@ public class BlueShared {
 
         Path5 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(18.000, 60.000),
+                                pose(18.000, 60.000),
 
-                                new Pose(46.000, 60.000)
+                                pose(46.000, 60.000)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(180.0), Math.toRadians(116.0))
@@ -68,9 +79,9 @@ public class BlueShared {
 
         Path6 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(46.000, 60.000),
+                                pose(46.000, 60.000),
 
-                                new Pose(46.000, 84.000)
+                                pose(46.000, 84.000)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(116.0), Math.toRadians(180.0))
@@ -78,9 +89,9 @@ public class BlueShared {
 
         Path7 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(46.000, 84.000),
+                                pose(46.000, 84.000),
 
-                                new Pose(18.000, 84.000)
+                                pose(18.000, 84.000)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(180.0), Math.toRadians(180.0))
@@ -88,9 +99,9 @@ public class BlueShared {
 
         Path8 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(18.000, 84.000),
+                                pose(18.000, 84.000),
 
-                                new Pose(46.000, 60.000)
+                                pose(46.000, 60.000)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(180.0), Math.toRadians(116.0))
@@ -98,9 +109,9 @@ public class BlueShared {
 
         Path9 = follower.pathBuilder().addPath(
                         new BezierLine(
-                                new Pose(46.000, 60.000),
+                                pose(46.000, 60.000),
 
-                                new Pose(34.000, 34.000)
+                                pose(34.000, 34.000)
                         )
                 )
                 .setLinearHeadingInterpolation(Math.toRadians(116.0), Math.toRadians(180.0))

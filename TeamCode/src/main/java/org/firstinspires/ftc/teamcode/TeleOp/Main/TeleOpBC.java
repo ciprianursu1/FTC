@@ -29,7 +29,7 @@ public class TeleOpBC extends LinearOpMode {
 
     @Override
     public void runOpMode() {
-        PinpointLocalizer pinpoint = new PinpointLocalizer(hardwareMap, Constants.localizerConstants);
+        PinpointLocalizer pinpoint = new PinpointLocalizer(hardwareMap, Constants.getLocalizerConstants());
         spindexer = new Spindexer(hardwareMap,
                 "spinnerClose", "spinnerFar",
                 "ejector",

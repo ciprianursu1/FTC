@@ -1,7 +1,5 @@
 package org.firstinspires.ftc.teamcode.TeleOp.Main;
 
-import static org.firstinspires.ftc.teamcode.pedroPathing.Constants.localizerConstants;
-
 import com.pedropathing.ftc.InvertedFTCCoordinates;
 import com.pedropathing.ftc.PoseConverter;
 import com.pedropathing.ftc.localization.localizers.PinpointLocalizer;
@@ -18,6 +16,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
+import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 
 @TeleOp(name = "Limelight MT2 Accuracy Test", group = "TEST")
 public class LimelightPosTest extends LinearOpMode {
@@ -43,7 +42,7 @@ public class LimelightPosTest extends LinearOpMode {
 
         // ---------- INIT ----------
         limelight = hardwareMap.get(Limelight3A.class, "limelight");
-        pinpoint = new PinpointLocalizer(hardwareMap, localizerConstants);
+        pinpoint = new PinpointLocalizer(hardwareMap, Constants.getLocalizerConstants());
 
         limelight.pipelineSwitch(5); // Blue AprilTags
         limelight.start();

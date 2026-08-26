@@ -122,7 +122,7 @@ public class TeleOpCip extends OpMode {
         front_right = hardwareMap.dcMotor.get("rf");
         back_left = hardwareMap.dcMotor.get("lr");
         back_right = hardwareMap.dcMotor.get("rr");
-        pinpoint = new PinpointLocalizer(hardwareMap, Constants.localizerConstants);
+        pinpoint = new PinpointLocalizer(hardwareMap, Constants.getLocalizerConstants());
         startPose = new Pose(64.3, 15.74/2.0, Math.toRadians(90));
         pinpoint.setPose(startPose);
         double[] pose = PoseStorage.loadPose(hardwareMap.appContext);

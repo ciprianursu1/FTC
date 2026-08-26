@@ -20,7 +20,7 @@ import com.pedropathing.paths.PathChain;
 import com.pedropathing.geometry.Pose;
 import com.qualcomm.robotcore.util.Range;
 
-@Autonomous(name = "Auto6RedFar", group = "Test")
+//@Autonomous(name = "Auto6RedFar", group = "Test")
 public class Auto6RedFar extends OpMode {
 
 

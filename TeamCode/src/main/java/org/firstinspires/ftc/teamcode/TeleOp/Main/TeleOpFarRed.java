@@ -864,7 +864,7 @@ public class TeleOpFarRed extends LinearOpMode {
 
     /* ===================== LOCALIZATION ===================== */
     private void initLocalization() {
-        pinpoint = new PinpointLocalizer(hardwareMap, Constants.localizerConstants);
+        pinpoint = new PinpointLocalizer(hardwareMap, Constants.getLocalizerConstants());
         startPose = new Pose(98.00, 21.00, Math.toRadians(-119));
         pinpoint.setStartPose(startPose);
     }
